@@ -3,11 +3,12 @@
 # +-+-+-+-+ +-+-+-+-+-+-+-+-+-+ +-+-+-+-+
 
 resource "aws_s3_bucket_lifecycle_configuration" "this" {
-  count  = var.lifecycle_rules[0].id != null ? 1 : 0
+  count  = var.lifecycle_configuration.enabled ? 1 : 0
   bucket = aws_s3_bucket.this.id
+  region = var.region
 
   dynamic "rule" {
-    for_each = var.lifecycle_rules
+    for_each = var.lifecycle_configuration.rules
 
     content {
       id     = rule.value.id
@@ -31,14 +32,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
         for_each = rule.value.filter == [] ? [] : rule.value.filter
 
         content {
-          prefix = try(filter.value.prefix, "")
+          prefix = try(length(filter.value.prefix) > 0 ? filter.value.prefix : null, null)
 
           dynamic "and" {
             for_each = can(filter.value.and) ? [filter.value.and] : []
 
             content {
-              prefix = try(and.value.prefix, "")
-              tags   = try(and.value.tags, {})
+              prefix = try(length(and.value.prefix) > 0 ? and.value.prefix : null, null)
+              tags   = try(length(and.value.tags) > 0 ? and.value.tags : null, null)
             }
           }
         }

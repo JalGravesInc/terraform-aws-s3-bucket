@@ -3,9 +3,9 @@
 # +-+-+-+-+ +-+-+-+-+-+-+-+-+-+ +-+-+-+-+
 
 data "aws_iam_policy_document" "this" {
-  count = var.policy != {} ? 1 : 0
+  count = var.bucket_policy != {} ? 1 : 0
   dynamic "statement" {
-    for_each = var.policy.statements
+    for_each = var.bucket_policy.statements
 
     content {
       sid     = try(statement.value.sid, null)
@@ -34,7 +34,7 @@ data "aws_iam_policy_document" "this" {
 resource "aws_s3_bucket_policy" "this" {
   # Attaches a policy to an S3 bucket resource
   # https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-policies.html
-  count  = var.policy != {} ? 1 : 0
+  count  = var.bucket_policy != {} ? 1 : 0
   bucket = aws_s3_bucket.this.id
   policy = data.aws_iam_policy_document.this[0].json
 }

@@ -9,14 +9,23 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  bucket_name = var.bucket_namespace == "account-regional" ? format("${var.bucket_name}-%s-%s-an", data.aws_caller_identity.current.account_id, data.aws_region.current.region) : var.bucket_name
+  region     = var.region == null ? data.aws_region.current.region : var.region
+  account_id = data.aws_caller_identity.current.account_id
+  bucket_name = var.bucket_namespace == "account-regional" && var.bucket_name != null ? format(
+    "%s-%s-%s-an",
+    var.bucket_name,
+    data.aws_caller_identity.current.account_id,
+    data.aws_region.current.region
+  ) : var.bucket_name
 }
 
 resource "aws_s3_bucket" "this" {
-  bucket              = local.bucket_name
+  bucket              = var.name_prefix != null ? local.bucket_name : null
+  bucket_prefix       = var.name_prefix
   bucket_namespace    = var.bucket_namespace
   force_destroy       = var.force_destroy
   object_lock_enabled = var.object_lock_enabled
+  region              = var.region
   tags                = var.tags
 }
 
@@ -65,14 +74,20 @@ resource "aws_s3_bucket_logging" "this" {
   bucket        = aws_s3_bucket.this.bucket
   target_bucket = var.logging.bucket_name
   target_prefix = var.logging.target_prefix
-  target_object_key_format {
-    partitioned_prefix {
-      partition_date_source = "EventTime"
+
+  dynamic "target_object_key_format" {
+    for_each = var.logging.target_object_key_format != null ? var.logging.target_object_key_format : []
+    content {
+      partitioned_prefix {
+        partition_date_source = target_object_key_format.value.partition_date_source
+      }
     }
   }
 }
 
 resource "aws_s3_bucket_abac" "this" {
+  # Manages ABAC (Attribute Based Access Control) for the S3 bucket.
+  # https://docs.aws.amazon.com/AmazonS3/latest/userguide/buckets-tagging-enable-abac.html
   count  = var.abac.enabled ? 1 : 0
   bucket = aws_s3_bucket.this.bucket
 
@@ -96,4 +111,10 @@ resource "aws_s3_bucket_cors_configuration" "this" {
       max_age_seconds = try(cors_rule.value.max_age_seconds, 3000)
     }
   }
+}
+
+resource "aws_s3_bucket_accelerate_configuration" "this" {
+  count  = var.bucket_accelerate_configuration.enabled ? 1 : 0
+  bucket = aws_s3_bucket.this.id
+  status = var.bucket_accelerate_configuration.status
 }
